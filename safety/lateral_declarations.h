@@ -17,20 +17,25 @@
 #endif
 // The host's curvature state (desired_last, meas), the one its curvature RX hook fills.
 #ifndef BP_HOST_CURVATURE_STATE
-#define BP_HOST_CURVATURE_STATE curvature_state
+#define BP_HOST_CURVATURE_STATE safety.curvature_state
 #endif
 // The host's real-time message-rate check, taking a BP_HOST_CURVATURE_LIMITS by value.
 #ifndef BP_HOST_RT_CURVATURE_RATE_CHECK
 #define BP_HOST_RT_CURVATURE_RATE_CHECK rt_curvature_rate_limit_check
 #endif
+// The library's own state, a FordBpSafetyState (safety/ford_state.h) the host keeps in each of its redundant
+// safety state copies.
+#ifndef BP_HOST_STATE
+#define BP_HOST_STATE safety.bp
+#endif
 // Whether lateral control is allowed: controls_allowed or the host's lateral-only engagement (MADS).
 #ifndef BP_HOST_LAT_ALLOWED
-#define BP_HOST_LAT_ALLOWED() (controls_allowed || controls_allowed_lateral)
+#define BP_HOST_LAT_ALLOWED() (safety.controls_allowed || safety.controls_allowed_lateral)
 #endif
 // The second-speed cross-check upstream runs inside its curvature check. A host that runs it in its
 // RX hook instead defines this as ((void)0).
 #ifndef BP_HOST_SPEED_MISMATCH_CHECK
-#define BP_HOST_SPEED_MISMATCH_CHECK() speed_mismatch_check((float)vehicle_speed_2.values[0] / VEHICLE_SPEED_FACTOR)
+#define BP_HOST_SPEED_MISMATCH_CHECK() speed_mismatch_check((float)safety.vehicle_speed_2.values[0] / VEHICLE_SPEED_FACTOR)
 #endif
 
 // BluePilot: curvature limits for the measured-table check. base holds upstream's fields

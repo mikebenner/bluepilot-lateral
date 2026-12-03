@@ -1,5 +1,6 @@
 import unittest
 from types import SimpleNamespace
+from typing import cast
 
 from ...car.ford.values import CAR
 from ..core.lateral_angle_ext import LateralAngleExt
@@ -54,7 +55,7 @@ class TestPlatformTables(unittest.TestCase):
     for fingerprint, gains in (("FORD_EXPEDITION_MK4", (1.425, 1.425)), ("FORD_F_150_LIGHTNING_MK1", (0.95, 0.95)),
                                ("FORD_F_150_MK14", (0.95, 0.95))):
       with self.subTest(fingerprint=fingerprint):
-        ext = SimpleNamespace(CP=SimpleNamespace(carFingerprint=fingerprint))
+        ext = cast(LateralAngleExt, SimpleNamespace(CP=SimpleNamespace(carFingerprint=fingerprint)))
         LateralAngleExt.update_angle_params(ext, None)
         self.assertAlmostEqual(ext.path_angle_gain_lowC_highV, gains[0])
         self.assertAlmostEqual(ext.path_angle_gain_highC_highV, gains[1])

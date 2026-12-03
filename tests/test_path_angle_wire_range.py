@@ -29,7 +29,6 @@ def _lateral(platform):
   CP = CarInterface.get_non_essential_params(platform)
   bp = BluePilotLateral(CP, FordSafetyFlagsSP.BP_LATERAL, CANPacker(DBC_NAME), fordcan.CanBus(CP))
   bp.angle.update_angle_params(None)
-  bp.angle.low_speed_plan_blend = 0.0   # no model plan here: the command is the request
   bp.curv.primary_lateral_control = PrimaryLateralControl.angle
   bp.frame = 0
   return bp, CP

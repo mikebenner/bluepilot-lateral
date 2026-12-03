@@ -7,6 +7,7 @@
 
 #include "../../safety/declarations.h"
 #include "../safety/lateral_declarations.h"
+#include "../safety/ford_state.h"
 
 // BluePilot: Ford safety debug prints. Compile-time switch: build with -DFORD_BP_DEBUG (bench /
 // libsafety only) to turn every FORD_BP_DBG into a printf; otherwise it expands to nothing, so CI
@@ -55,11 +56,9 @@
 
 // BluePilot: optional angle_meas source, measured curvature from the steering pinion angle
 // (PSCM) via the vehicle model, selected by the geometry index in current_safety_param_sp
-// bits 1-4. Default off = stock yaw-sourced angle_meas. See ford_bp_init in ford.h.
-extern bool ford_bp_lateral;
-extern bool ford_bp_pinion_curvature;
-extern const AngleSteeringParams *ford_bp_pinion_params;
-extern const AngleSteeringParams ford_pinion_geometry[FORD_PINION_GEOMETRY_ROWS];
+// bits 1-4. Default off = stock yaw-sourced angle_meas. See ford_bp_init in ford.h. The mutable
+// state (BP lateral on, pinion source on, its row) is in BP_HOST_STATE (ford_state.h); the geometry
+// table, ford_pinion_geometry, is in ford_bp_rx_hook (ford.h).
 
 // BluePilot: angle_mode_engaged + shadow_curvature, read out of Lane_Assist_Data1's unused
 // bits by ford_bp_lka_tx (no separate CAN message, no RX). The layout is in
@@ -71,12 +70,8 @@ extern const AngleSteeringParams ford_pinion_geometry[FORD_PINION_GEOMETRY_ROWS]
 #define FORD_BP_LKA_SHADOW_LSB_BYTE 6U
 // shadow curvature raw units (1e-6 1/m) to curvature CAN units (2e-5 1/m)
 #define FORD_BP_LKA_SHADOW_RAW_TO_CAN 0.05f
-extern bool ford_bp_angle_mode_engaged;
-extern int16_t ford_bp_shadow_curvature_raw;  // wire units, scale 1e-6 1/m (LANE_ASSIST_DATA1.md)
-
-// last commanded values for the path_angle / path_offset rate-of-change checks
-extern int desired_path_angle_last;
-extern int desired_path_offset_last;
+// angle_mode_engaged and shadow_curvature_raw are in BP_HOST_STATE (ford_state.h), as are the last
+// commanded path_angle / path_offset for their rate-of-change checks
 
 // ===============================
 // Function Declarations

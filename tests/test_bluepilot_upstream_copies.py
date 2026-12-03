@@ -19,7 +19,7 @@ HOST = Path(__file__).resolve().parents[2]
 # function) -> hash of its normalized body; the copy is named in the comment
 PINNED = {
   "sunnypilot": {  # sunnypilot/opendbc
-    ("safety/lateral.h", "steer_curvature_cmd_checks"): "9b13985a8d01e88b",  # ford_bp_curvature_cmd_checks, bluepilot_lateral/safety/lateral.h
+    ("safety/lateral.h", "steer_curvature_cmd_checks"): "b9fa14d2a29e67cf",  # ford_bp_curvature_cmd_checks, bluepilot_lateral/safety/lateral.h
     ("car/ford/fordcan.py", "create_lka_msg"): "c7e38e4f0215dcf4",           # bluepilot_lateral/can/fordcan_ext.py
     ("car/ford/fordcan.py", "create_lat_ctl_msg"): "f00a87f31389cb91",       # bluepilot_lateral/can/fordcan_ext.py
     ("car/ford/fordcan.py", "create_lat_ctl2_msg"): "1653ca5622eccc77",      # bluepilot_lateral/can/fordcan_ext.py

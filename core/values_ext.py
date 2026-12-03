@@ -145,8 +145,8 @@ CURVATURE_MAX = 0.02
 # picks the wrong table vs ford_bp_curvature_cmd_checks. Safety firmware is looser than both: its
 # up table is the control's down table, and its down table is 1% looser again — see
 # bluepilot_lateral/safety/ford.h FORD_LIMITS.
-_BP_ANGLE_RATE_UP = ([5, 16, 25], [0.0025, 0.0012, 0.00008])
-_BP_ANGLE_RATE_DOWN = ([5, 16, 25], [0.0025, 0.0014, 0.00018])
+_BP_ANGLE_RATE_UP: tuple[list[float], list[float]] = ([5, 16, 25], [0.0025, 0.0012, 0.00008])
+_BP_ANGLE_RATE_DOWN: tuple[list[float], list[float]] = ([5, 16, 25], [0.0025, 0.0014, 0.00018])
 BP_ANGLE_LIMITS = AngleSteeringLimits(
   0.02,  # Max curvature for steering command, m^-1
   _BP_ANGLE_RATE_UP,

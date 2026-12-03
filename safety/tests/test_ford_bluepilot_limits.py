@@ -398,6 +398,26 @@ class TestFordBPLimitsCANFD(BPFordTestCase):
         self.assertTrue(self._offset_probe(sign * PATH_OFFSET_MAX_CAN))
         self.assertFalse(self._offset_probe(sign * (PATH_OFFSET_MAX_CAN + 1)))
 
+  def test_redundant_copies_agree_on_path_steps(self):
+    """The host runs every hook on two copies of its safety state and returns one copy's verdict. The path_angle
+    and path_offset rate checks keep their last command in each copy (BP_HOST_STATE), so valid frames leave the
+    copies equal, and a step one unit over the limit is blocked by both: no redundancy fault either way."""
+    self.set_meas(0, 12.0)
+    v_min, _ = self.speeds()
+    for probe, xs, ys, to_can in ((self._angle_probe, PATH_ANGLE_LOOKUP_X, PATH_ANGLE_LOOKUP_Y, PATH_ANGLE_TO_CAN),
+                                  (self._offset_probe, PATH_OFFSET_LOOKUP_X, PATH_OFFSET_LOOKUP_Y, PATH_OFFSET_TO_CAN)):
+      delta = angle_roc_delta(xs, ys, to_can, v_min)
+      with self.subTest(probe=probe.__name__):
+        self.safety.safety_redundancy_fault = False
+        for value in (0, delta, 0, -delta, 0):
+          self.assertTrue(probe(value), value)
+        self.assertFalse(self.safety.safety_redundancy_fault)
+        self.assertEqual(common.state_buffer("safety_a")[:], common.state_buffer("safety_b")[:])
+        self.assertFalse(probe(delta + 1))
+        self.assertFalse(self.safety.safety_redundancy_fault)
+        self.assertEqual(common.state_buffer("safety_a")[:], common.state_buffer("safety_b")[:])
+        probe(0)
+
   RATE_TO_CAN = CURVATURE_RATE_TO_CAN_CANFD
 
   def _rate_probe(self, rate_can: int) -> bool:

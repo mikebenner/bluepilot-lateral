@@ -209,6 +209,16 @@ ANGLE_SETTINGS = (
 
 
 class LateralAngleExt:
+  # ANGLE_SETTINGS, set by name from the manifest in __init__ and update_angle_params (types as in params/manifest.py)
+  low_speed_curv_factor: float
+  high_speed_curv_factor: float
+  user_dampening_factor: float
+  lane_change_factor_high_ang: float
+  enable_lane_positioning_ang: bool
+  enable_lane_full_mode_ang: bool
+  custom_path_offset_ang: float
+  lane_centering_strength_ang: float
+
   def __init__(self, CP, inputs, shared):
     self.CP = CP
     # the user settings (updated from the host's params each frame), at their defaults until then

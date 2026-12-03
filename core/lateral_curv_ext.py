@@ -113,6 +113,17 @@ class LateralCurvExt:
   4-signal steering command instead of the upstream curvature-only approach.
   """
 
+  # CURV_SETTINGS, set by name from the manifest in __init__ and update_lateral_params (types as in params/manifest.py)
+  enable_human_turn_detection_curv: bool
+  lane_change_factor_high_curv: float
+  pc_blend_ratio_high_C_UI_curv: float
+  pc_blend_ratio_low_C_UI_curv: float
+  enable_lane_positioning_curv: bool
+  custom_path_offset_curv: float
+  enable_lane_full_mode_curv: bool
+  custom_profile_curv: int
+  LC_PID_gain_UI_curv: float
+
   def __init__(self, inputs, shared):
     # BluePilotLateral's LateralInputs (read) and SharedLateralState (read and written), common to both strategies
     self.inputs = inputs

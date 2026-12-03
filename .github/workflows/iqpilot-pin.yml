@@ -8,8 +8,10 @@
 name: iqpilot pin check
 
 on:
-  schedule:
-    - cron: '17 5 * * *'
+  # schedule off: IQPilot's safety code is still on the old layout (#60). Turn it back on when IQPilot's beta has
+  # upstream's reworked safety layout (commaai/opendbc#3922 and the MISRA series).
+  # schedule:
+  #   - cron: '17 5 * * *'
   workflow_dispatch:
 
 permissions:

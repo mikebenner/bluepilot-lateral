@@ -11,6 +11,7 @@ getters), so no upstream harness file is touched.
 """
 import unittest
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -34,8 +35,14 @@ def pinion_param_sp(geometry_index: int) -> int:
 
 GEOMETRY = pinion_geometry_table()  # the C table, so the platform mixins can never drift from it
 
+# the mixin is always combined with one of the matrix classes: the type checker sees that base, run time doesn't
+if TYPE_CHECKING:
+  _Base = matrix.BPLateralMatrixMixin
+else:
+  _Base = object
 
-class BPPinionMixin:
+
+class BPPinionMixin(_Base):
   """Pinion-angle measurement source. The geometry comes from the C table row for GEOMETRY_INDEX;
   TestFordBPPinionGeometryTable checks that row against CarSpecs."""
 
@@ -50,6 +57,8 @@ class BPPinionMixin:
     super().__init_subclass__(**kwargs)
     cls.PINION_SLIP_FACTOR, cls.PINION_STEER_RATIO, cls.PINION_WHEELBASE = GEOMETRY[cls.GEOMETRY_INDEX]
     cls.PARAM_SP = pinion_param_sp(cls.GEOMETRY_INDEX)
+    # the pinion RX check joins upstream's RX check tests (counter, checksum, quality flag, signal bits)
+    cls.RX_QUALITY_FLAGS = {**getattr(cls, "RX_QUALITY_FLAGS", {}), "SteeringPinion_Data": {"StePinCompAnEst_D_Qf": (3,)}}
 
   def _curvature_factor(self, speed: float) -> float:
     speed = max(speed, 0.1)
@@ -70,6 +79,13 @@ class BPPinionMixin:
     self.__class__.cnt_pinion += 1
     return self.packer.make_can_msg_safety("SteeringPinion_Data", bus, values)
 
+  def _rx_check_msg(self, addr, bus, values=None):
+    # the packer counts only the Ford counters dbc.py lists, not StePinAn_No_Cnt: count it here
+    if addr == self.packer.dbc.name_to_msg["SteeringPinion_Data"].address:
+      values = {"StePinAn_No_Cnt": self.cnt_pinion % 16, **(values or {})}
+      self.__class__.cnt_pinion += 1
+    return super()._rx_check_msg(addr, bus, values)
+
   def _reset_curvature_measurement(self, curvature, speed):
     # 14 frames, not 6: after a counter discontinuity (rejected bad-QF frames still advance the
     # python-side counter) the rx counter check drops frames until it re-syncs
@@ -77,30 +93,6 @@ class BPPinionMixin:
       self._rx(self._speed_msg(speed))
       self._rx(self._speed_msg_2(speed))  # ford_bp_curvature_cmd_checks cross-checks the two speed sources
       self._rx(self._pinion_msg(curvature, speed))
-
-  def test_rx_hook(self):
-    # checksum, counter and quality flag checks: the stock matrix plus the pinion message
-    for quality_flag in (True, False):
-      for msg_type in ("speed", "speed_2", "yaw", "pinion"):
-        self.safety.set_controls_allowed(True)
-        for _ in range(10):
-          if msg_type == "speed":
-            msg = self._speed_msg(0, quality_flag=quality_flag)
-          elif msg_type == "speed_2":
-            msg = self._speed_msg_2(0, quality_flag=quality_flag)
-          elif msg_type == "yaw":
-            msg = self._yaw_rate_msg(0, 0, quality_flag=quality_flag)
-          else:
-            msg = self._pinion_msg(0, 0, quality_flag=quality_flag)
-          self.assertEqual(quality_flag, self._rx(msg))
-          self.assertEqual(quality_flag, self.safety.get_controls_allowed())
-
-        # corrupt the checksum byte; not checked on the 2nd speed source or the pinion message
-        # (unknown OEM checksum: integrity is counter + quality flag)
-        msg[0].data[3] = 0
-        should_rx = msg_type in ("speed_2", "pinion") and quality_flag
-        self.assertEqual(should_rx, self._rx(msg))
-        self.assertEqual(should_rx, self.safety.get_controls_allowed())
 
   def test_angle_measurements(self):
     """The rx hook converts pinion angle to curvature through the geometry row, within the

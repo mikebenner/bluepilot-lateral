@@ -34,7 +34,8 @@ class BluePilotLateral(carcontroller_ext.BluePilotLateral):
   def __init__(self, CP, packer, CAN):
     super().__init__(CP, bp_safety_param(CP), packer, CAN)
 
-  def update(self, frame_inputs: FrameInputs, frame):
+  # the host adapter takes the host's own per-frame message and unpacks it for BluePilotLateral.update
+  def update(self, frame_inputs: FrameInputs, frame):  # ty: ignore[incompatible-method-override]
     """Every frame: the inputs and settings StarPilot's openpilot side put in frame_inputs. Returns whether
     BluePilot lateral is active."""
     return super().update(frame_inputs.lateralInputs, params_from_frame(frame_inputs), frame)

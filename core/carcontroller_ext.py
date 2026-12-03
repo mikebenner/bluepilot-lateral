@@ -14,18 +14,7 @@ continues from the last command, as before.
 import math
 from types import SimpleNamespace
 
-try:
-  from ...car import scale_rot_inertia_per_mass, scale_tire_stiffness_per_mass
-except ImportError:
-  # a host on opendbc from before the per-mass vehicle model (IQ.Pilot): its mass-scaled helpers at unit
-  # mass are the per-mass values
-  from ...car import scale_rot_inertia, scale_tire_stiffness
-
-  def scale_rot_inertia_per_mass(wheelbase):
-    return scale_rot_inertia(1.0, wheelbase)
-
-  def scale_tire_stiffness_per_mass(wheelbase, center_to_front, tire_stiffness_factor):
-    return scale_tire_stiffness(1.0, wheelbase, center_to_front, tire_stiffness_factor)
+from ...car import scale_rot_inertia_per_mass, scale_tire_stiffness_per_mass
 from ...car import ACCELERATION_DUE_TO_GRAVITY
 from ...car.ford.values import CarControllerParams, FordFlags
 from ...car.vehicle_model import VehicleModel, calc_slip_factor

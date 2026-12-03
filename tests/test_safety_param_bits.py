@@ -12,6 +12,7 @@ SAFETY = Path(__file__).resolve().parents[1] / "safety"
 
 def _c_const(text, name):
   m = re.search(rf"{name}\s*=?\s*(\d+)U?\s*;?", text)
+  assert m is not None, name
   return int(m.group(1))
 
 

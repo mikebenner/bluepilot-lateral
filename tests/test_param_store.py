@@ -1,4 +1,5 @@
 import unittest
+from typing import cast
 
 from ..params.param_store import ParamStore
 from . import host
@@ -37,7 +38,7 @@ class TestParamStore(unittest.TestCase):
   def test_empty_params_give_registry_defaults(self):
     """#6: with nothing published, the lateral runs the defaults the settings UI shows
     (params_keys.h in the fork): human-turn detection on, low-curvature PID gain 1.0."""
-    ext = type("Ext", (), {})()
+    ext = cast(LateralCurvExt, type("Ext", (), {})())
     LateralCurvExt.update_lateral_params(ext, ParamStore(dict().items()))
     self.assertTrue(ext.enable_human_turn_detection_curv)
     self.assertEqual(ext.LC_PID_gain_UI_curv, 1.0)
@@ -48,7 +49,7 @@ class TestParamStore(unittest.TestCase):
   def test_lateral_mode_outside_the_enum_falls_back_to_curvature(self):
     """#66: a mode other than 0 or 1 is curvature mode, the default, instead of raising every frame.
     Text that isn't a number already was; 0 and 1 are unchanged."""
-    ext = type("Ext", (), {})()
+    ext = cast(LateralCurvExt, type("Ext", (), {})())
     for published, expected in ((b"0", PrimaryLateralControl.curvature), (b"1", PrimaryLateralControl.angle),
                                 (b"2", PrimaryLateralControl.curvature), (b"-1", PrimaryLateralControl.curvature),
                                 (b"angle", PrimaryLateralControl.curvature)):

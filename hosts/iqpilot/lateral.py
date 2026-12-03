@@ -15,7 +15,8 @@ class BluePilotLateral(carcontroller_ext.BluePilotLateral):
   def __init__(self, CP, CP_IQ, packer, CAN):
     super().__init__(CP, CP_IQ.iqSafetyFlags, packer, CAN)
 
-  def update(self, CC_IQ, frame):
+  # the host adapter takes the host's own per-frame message and unpacks it for BluePilotLateral.update
+  def update(self, CC_IQ, frame):  # ty: ignore[incompatible-method-override]
     """Every frame: the inputs and settings IQ.Pilot's controlsd put in IQCarControl. Returns whether
     BluePilot lateral is active."""
     return super().update(CC_IQ.lateralInputs, params_from_cc_iq(CC_IQ), frame)

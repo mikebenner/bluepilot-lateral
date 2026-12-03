@@ -15,6 +15,7 @@ stock assertions the 4-signal lateral changes on purpose are replaced:
     curvature mode.
 """
 import unittest
+from typing import TYPE_CHECKING
 
 from ....safety.tests import common
 from ...core.values_ext import FordSafetyFlagsSP
@@ -27,8 +28,14 @@ from ...tests import host
 
 SKIP_REASON = "BluePilot 4-signal limits are asserted in test_ford_bluepilot_limits.py"
 
+# the mixin is always combined with an upstream Ford test class: the type checker sees that base, run time doesn't
+if TYPE_CHECKING:
+  _Base = test_ford.TestFordSafetyBase
+else:
+  _Base = object
 
-class BPLateralMatrixMixin:
+
+class BPLateralMatrixMixin(_Base):
   """Set the bit before ford_init runs, clear it after, and swap the host's stock lateral tests
   (skipped below, or replaced).
 
@@ -42,6 +49,8 @@ class BPLateralMatrixMixin:
   def setUp(self):
     self.safety = libsafety_py.libsafety
     host.set_safety_param(self.safety, self.PARAM_SP)
+    # sunnypilot's setUp and _reset_safety_hooks set the second param from _safety_param_sp
+    self._safety_param_sp = self.PARAM_SP
     # StarPilot: the bits ride the Ford param. Only the upstream bases that define SAFETY_PARAM
     # (sunnypilot, StarPilot) need this; IQ.Pilot's iqdbc base doesn't define it, and ford_param
     # is a no-op for non-StarPilot hosts anyway.

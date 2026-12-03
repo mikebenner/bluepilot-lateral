@@ -152,7 +152,7 @@ def startup_value(params_dict: dict, key: str):
 
 def params_keys_lines() -> list[str]:
   """A host's params_keys.h entries for every setting."""
-  types = {bool: "BOOL", int: "INT", float: "FLOAT"}
+  types: dict[type, str] = {bool: "BOOL", int: "INT", float: "FLOAT"}
 
   def text(s):
     return ("1" if s.default else "0") if s.type is bool else str(s.default)

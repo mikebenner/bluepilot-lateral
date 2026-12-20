@@ -104,7 +104,7 @@ class InputTracker:
     """Measured curvature of the car right now (OP sign convention).
 
     The single measurement source for every BluePilot lateral consumer: the deviation
-    clip, the stall detector, and the shadow curvature published to ford.h's angle-mode
+    clip and the shadow curvature published to ford.h's angle-mode
     deviation check. The default source is the RCM yaw rate -- the same family stock
     ford.h derives its angle_meas from. The shadow value judged against that check must
     always come from the same measurement as the check's own reference, so route all

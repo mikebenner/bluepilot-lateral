@@ -375,8 +375,8 @@ class TestPandaBandInTheStrategy(unittest.TestCase):
     self.assertAlmostEqual(pg / pu, kg / ku, places=9)
 
   def test_guard_alone_does_not_set_the_deviation_flag(self):
-    """A request inside the deviation window but outside the panda's band: the guard moves it, and the deviation flag,
-    which the stall detector reads, stays clear."""
+    """A request inside the deviation window but outside the panda's band: the guard moves it, and the deviation flag
+    stays clear."""
     a = strategy()
     request = self.measured - 0.0017   # 860 units: inside 675..875, outside the band's 844
     kappa, _ = ticks(a, request, self.SPEED, self.ANGLE, frames=5)[-1]

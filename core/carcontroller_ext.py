@@ -178,7 +178,7 @@ class InputTracker:
 
   def get_shadow_of_measurement(self, CS) -> float:
     """What angle mode publishes as shadow curvature while nothing is steered from it (inactive, driver override,
-    stall blip, pressed): the measured curvature, kept inside the panda's band so the value the panda has latched at
+    pressed): the measured curvature, kept inside the panda's band so the value the panda has latched at
     the next enabled frame is one it accepts. get_current_curvature itself with the yaw source.
 
     The same limit as the command: where the deviation window around the measurement and the panda's band do not
@@ -275,9 +275,7 @@ class BluePilotLateral:
     # !steer_control_enabled branch for the zeroed frames; on release, path_angle ramps back
     # from 0 through the soft ROC. Curvature mode keeps its own reset_steering path (zeroed
     # signals with mode still active) in LateralCurvExt.
-    # The stall blip (lateral_angle_ext.py) rides the same mode-0 path: a short pulse that
-    # resets the PSCM's post-override attenuation when the deviation clip deadlocks hands-free.
-    lat_active = CC.latActive and not (angle_mode and (self.angle.angle_human_turn_active or self.angle.angle_stall_blip_active))
+    lat_active = CC.latActive and not (angle_mode and self.angle.angle_human_turn_active)
 
     can_sends = []
     if self.CP.flags & FordFlags.CANFD:
@@ -303,7 +301,7 @@ class BluePilotLateral:
       curvatureRateLimited=bool(angle_mode and self.angle.bp_curvature_rate_limited),
       curvatureDeviationLimited=bool(self.shared.bp_curvature_deviation_limited),
       humanTurnLateralPaused=bool(angle_mode and self.angle.angle_human_turn_active),
-      stallBlipActive=bool(angle_mode and self.angle.angle_stall_blip_active),
+      stallBlipActive=False,  # the stall blip is gone (lateral_angle_ext.py); kept for the hosts' field
       disable_BP_lat_UI=bool(self.disable_BP_lat_UI),
       primary_lateral_control=int(self.curv.primary_lateral_control),
     )

@@ -37,7 +37,7 @@ Bit numbers are within the byte, 7 = most significant. Stock signals are from `f
 - **Shadow curvature** (bytes 5-6): int16, big-endian, 1e-6 1/m per unit, clamped to
   -32768..32767 (about ±0.0328 1/m). It is the curvature angle mode's path angle was derived from,
   after the same error clip curvature mode applies; while the driver is pressing, inactive, or
-  during a human-turn or stall-blip pulse, it is the car's measured curvature instead. It is sent
+  during a human-turn pause, it is the car's measured curvature instead. It is sent
   negated, in Ford's sign convention, like the curvature and path angle in `LateralMotionControl2`.
 
 ## What the panda does

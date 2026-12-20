@@ -95,7 +95,7 @@ The panda keeps what it was given at init: changing `disable_BP_lat_UI` while dr
 | `curvatureRateLimited` | angle mode: the equivalent curvature would have been rate-limited |
 | `curvatureDeviationLimited` | either mode: the current-curvature error clip constrained the command |
 | `humanTurnLateralPaused` | angle mode: lateral sent inactive during a manual turn |
-| `stallBlipActive` | angle mode: the brief mode-0 pulse after a post-override stall |
+| `stallBlipActive` | always False: the stall blip was removed; the field stays |
 | `disable_BP_lat_UI` | BluePilot lateral off: the setting, or the panda bit not set at init |
 | `primary_lateral_control` | 0 = curvature, 1 = angle |
 

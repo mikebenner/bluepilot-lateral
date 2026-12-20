@@ -33,7 +33,6 @@ class TestLateralStatus(unittest.TestCase):
     self.bp.angle.bp_angle_rate_limited = True
     self.bp.angle.bp_curvature_rate_limited = True
     self.bp.angle.angle_human_turn_active = True
-    self.bp.angle.angle_stall_blip_active = True
     self.bp.shared.bp_curvature_deviation_limited = True
     self.bp.disable_BP_lat_UI = True
 
@@ -41,7 +40,7 @@ class TestLateralStatus(unittest.TestCase):
     self.assertEqual([f.name for f in fields(LateralStatus)], STATUS_NAMES)
 
   def test_angle_values_read_false_outside_angle_mode(self):
-    # as BP7 sets them: only angle mode runs the path_angle clip, the rate sim, the human-turn pause and the blip
+    # as BP7 sets them: only angle mode runs the path_angle clip, the rate sim, the human-turn pause
     self.bp.curv.primary_lateral_control = PrimaryLateralControl.curvature
     s = self.bp.status()
     self.assertEqual((s.angleRateLimited, s.curvatureRateLimited, s.humanTurnLateralPaused, s.stallBlipActive),
@@ -54,7 +53,7 @@ class TestLateralStatus(unittest.TestCase):
     self.bp.curv.primary_lateral_control = PrimaryLateralControl.angle
     s = self.bp.status()
     self.assertEqual((s.angleRateLimited, s.curvatureRateLimited, s.humanTurnLateralPaused, s.stallBlipActive),
-                     (True, True, True, True))
+                     (True, True, True, False))  # stallBlipActive: the blip is gone, the field stays
     self.assertEqual(s.primary_lateral_control, 1)
     self.assertIs(type(s.primary_lateral_control), int)
 
@@ -63,7 +62,6 @@ class TestLateralStatus(unittest.TestCase):
     sources = {"angleRateLimited": (self.bp.angle, "bp_angle_rate_limited"),
                "curvatureRateLimited": (self.bp.angle, "bp_curvature_rate_limited"),
                "humanTurnLateralPaused": (self.bp.angle, "angle_human_turn_active"),
-               "stallBlipActive": (self.bp.angle, "angle_stall_blip_active"),
                "curvatureDeviationLimited": (self.bp.shared, "bp_curvature_deviation_limited"),
                "disable_BP_lat_UI": (self.bp, "disable_BP_lat_UI")}
     self.bp.curv.primary_lateral_control = PrimaryLateralControl.angle
@@ -75,7 +73,7 @@ class TestLateralStatus(unittest.TestCase):
       self.assertEqual([f for f in sources if getattr(s, f)], [field], field)
 
   def test_uncertainty_from_whichever_strategy_ran(self):
-    self.bp.angle.angle_human_turn_active = self.bp.angle.angle_stall_blip_active = False
+    self.bp.angle.angle_human_turn_active = False
     self.bp.angle.update_angle_strategy = lambda *a: _result(0.25)
     self.bp.curv.update = lambda *a: _result(0.5)
     cc = SimpleNamespace(latActive=True)

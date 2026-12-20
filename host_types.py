@@ -43,6 +43,6 @@ class LateralStatus:
   curvatureRateLimited: bool = False       # angle mode: the equivalent curvature would have been rate-limited
   curvatureDeviationLimited: bool = False  # either mode: the current-curvature error clip constrained the command
   humanTurnLateralPaused: bool = False     # angle mode: lateral sent inactive during a manual turn
-  stallBlipActive: bool = False            # angle mode: the brief mode-0 pulse after a post-override stall
+  stallBlipActive: bool = False            # always False: the stall blip is gone; kept so hosts' fields keep their place
   disable_BP_lat_UI: bool = False          # BluePilot lateral off: the UI toggle, or the panda bit not set at init
   primary_lateral_control: int = 0         # 0 = curvature, 1 = angle

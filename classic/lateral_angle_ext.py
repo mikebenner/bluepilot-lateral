@@ -3,7 +3,7 @@ BluePilot: Ford CAN-FD path-angle–primary lateral control (developer).
 
 Steering intent is c1 from κ → θ. Converts planner/model curvature into ``path_angle`` using
 PSCM short lookahead d_ref and y ≈ ½κ x² ⇒ path_angle = ½ κ d_ref. Predicted curvature
-(modelV2) is blended with ``actuators.curvature`` by ``path_angle_blend_ratio`` (0 = planner only,
+(modelV2) is blended with ``actuators.curvature`` by ``high_speed_plan_blend`` (0 = planner only,
 1 = model only).
 
 **c0 (path_offset) is always zero on the wire, unconditionally.** An earlier port attempt piped
@@ -36,13 +36,11 @@ ROC check (2% looser).
 # Angle mode: curvature is held at 0 on the wire and PATH ANGLE carries the whole steering command.
 # path angle = desired curvature x speed x a gain factor (the "curvature factor", tuned per platform and by the user).
 # Around that core are several protections: clamp near measured curvature, PSCM-saturation hold, a soft rate limit,
-# the driver's-turn inactive frame, and a "stall blip" (a 300 ms inactive pulse that un-sticks the PSCM after the
-# driver lets go).
+# and the driver's-turn inactive frame.
 # ---------------------------------
 import numpy as np  # math on arrays
 from numpy import clip, interp  # clamp and table interpolation
 
-from ...car import DT_CTRL  # control period 0.01 s
 from ...car.lateral import apply_std_steer_angle_limits  # comma's curvature rate limiter (used here only to simulate a UI flag)
 from ...car.ford.values import CarControllerParams  # Ford's controller constants
 from .lateral_curv_ext import LateralResult  # the result record (shared with curvature mode)
@@ -71,9 +69,6 @@ PATH_ANGLE_LIMIT = -FORD_DBC_PATH_ANGLE_MIN  # +/- 0.5 rad either way
 # PSCM d_ref (m) vs speed (m/s) — 6 points; above ~55.6 m/s use plateau + optional cap to 5 m.
 _PSCM_DREF_SPEEDS_MS = (0.0, 4.17, 27.78, 41.67, 50.0, 55.56)  # speed points, m/s
 _PSCM_DREF_M = (0.5, 0.95, 1.4, 2.075, 2.75, 3.875)  # PSCM lookahead distance at each, m (not used today)
-
-# Default blend ratio validated on F-150 fleet data (0.5s lookup time).
-_FORD_PATH_ANGLE_BLEND_RATIO_DEFAULT = 0.50  # share of model-predicted curvature in the blend: 50%
 
 # Variable lookup time (VLT): curvature_lookup_time adapts to speed and curvature magnitude.
 # t_lookup = t_base + t_extra_max × speed_factor(v) × kappa_factor(|κ|)
@@ -108,38 +103,11 @@ _VLT_KAPPA_TAPER = 0.020             # 1/m — no extra lookahead above this cur
 # rad per frame: 0.40 rad/s
 _PSCM_SAT_UNWIND_RATE = 0.02        # rad/call (0.02 * 20Hz = 0.40 rad/s)
 
-# Post-override stall blip. A road test on 2026-07-14
-# showed that after driver-touch episodes the Mach-E PSCM keeps reporting InProgress but honors
-# path_angle at only ~0.56x (healthy hands-free delivery on the same route: ~0.95 median). The
-# current-curvature deviation clip below then pins kappa_cmd at measured + CURVATURE_ERROR, so the
-# command can never lead the car enough to overcome the attenuation -- a stall equilibrium the
-# driver reads as "not engaging" (wire path_angle flat at ~4 deg for 4.5 s while desired kappa
-# climbed to 3x measured, EPS motor current ~0 A). A short mode-0 pulse -- the identical
-# panda-clean wire pattern the human-turn override sends, no ford.h involvement -- resets the
-# PSCM's authority, after which path_angle ramps back in from zero through the soft ROC.
-# 0.05 s
-_STEER_DT = CarControllerParams.STEER_STEP * DT_CTRL  # 20 Hz lateral tick (matches human_turn.py)
-# stall: desired leads measured by 2 x CURVATURE_ERROR
-_STALL_GAP_MIN = 2.0 * CarControllerParams.CURVATURE_ERROR  # desired must lead measured by 2x the clip tolerance
-# stall must last 0.5 s
-_STALL_HOLD_S = 0.5          # accumulated clip-binding time before a pulse fires
-# pulse length: 6 frames = 0.3 s
-_STALL_BLIP_FRAMES = 6       # mode-0 pulse length (6 frames @ 20 Hz = 300 ms; PSCM acked mode 0 in ~150 ms on-road)
-# wait 2 s before another pulse
-_STALL_COOLDOWN_S = 2.0      # re-arm delay after a pulse (release ramp + PSCM response time)
-# give up after 3 pulses
-_STALL_MAX_BLIPS = 3         # give up on a stuck episode; devLim telemetry keeps recording the stall
-# Proactive hand-off blip: any sustained driver press attenuates the PSCM (a road test:
-# 3 s of sub-45-deg circle-exit steering left it at ~0x delivery, and the reactive detector's
-# fire-after-the-stall-develops timing meant 2.4 s of dead-straight running into the next curve
-# before the pulse landed). Firing the same pulse on the falling edge of a sustained press resets
-# the PSCM while the car is straight and the command is small -- a 300 ms lateral gap right at
-# hand-off, imperceptible, instead of a missed curve. The reactive detector above stays as backstop.
-# a press must last 0.5 s for its release to earn a pulse
-_PRESS_BLIP_MIN_S = 0.5      # press must last this long before its release earns a pulse
-# The pulse releases steering for 300 ms; never fire it in a curve.
-# never pulse with more than 0.10 rad of path angle (i.e. not in a curve)
-_BLIP_MAX_PATH_ANGLE = 0.10  # rad
+# No "stall blip" (bluepilot-lateral #82). Angle mode used to send a 300 ms inactive pulse (mode 0, all zeros) after a
+# driver press of 0.5 s or more, and when the deviation clip held the command near a lagging car, meant to reset the PSCM's
+# reduced response after a press. #82 measured on a Mach-E's module that the pulse resets nothing: 90% of the asked torque
+# is back 0.9 s after the hand-off without it, 2.7 s with it. On a 2023 Expedition (2026-12-15 to 12-19) it fired 349
+# times, 40 of them with more than 0.5 m/s^2 requested.
 
 
 # where the low speed floor (values.AngleLowSpeed) fades back to the car's own speed, m/s: none of it at 4.5, all of it from 9.
@@ -178,6 +146,7 @@ ANGLE_SETTINGS = (
   ("enable_lane_full_mode_ang", "enable_lane_full_mode_ang"),  # off: the trim ignores the lane lines (offset only)
   ("custom_path_offset_ang", "custom_path_offset_ang"),  # user's in-lane offset, m
   ("lane_centering_strength_ang", "lane_centering_strength_ang"),  # how strong the lane-centering trim is
+  ("high_speed_plan_blend", "FordPlanBlendHighSpeed_ang"),  # the plan's share of the command from 55 mph
 )
 
 
@@ -192,6 +161,7 @@ class LateralAngleExt:
   enable_lane_full_mode_ang: bool
   custom_path_offset_ang: float
   lane_centering_strength_ang: float
+  high_speed_plan_blend: float
 
   def __init__(self, CP, inputs, shared):
     self.CP = CP  # car parameters
@@ -201,9 +171,8 @@ class LateralAngleExt:
     # BluePilotLateral's LateralInputs (read) and SharedLateralState (read and written), common to both strategies
     self.inputs = inputs  # shared tracker (model, parameters, measured curvature)
     self.shared = shared  # shared state with curvature mode
-    # Predicted-curvature blend for path_angle: pred * b + desired * (1-b); b is this fixed default, except where the
-    # platform has its own share at low speed (low_speed.plan_blend)
-    self.path_angle_blend_ratio = _FORD_PATH_ANGLE_BLEND_RATIO_DEFAULT  # blend share, 0.50
+    # Predicted-curvature blend for path_angle: pred * b + desired * (1-b); b is the user's high_speed_plan_blend at speed
+    # and the platform's own share at low speed (low_speed.plan_blend)
     self.low_speed = ANGLE_LOW_SPEED_DEFAULT  # what this platform does below about 45 mph, set in update_angle_params
     # Max extra VLT above t_base (fixed)
     self.vlt_extra_max = _VLT_T_EXTRA_MAX  # up to 0.10 s extra lookahead
@@ -241,19 +210,6 @@ class LateralAngleExt:
     # The detector itself is in BluePilotLateral's shared state: one detector serves both modes.
     # driver's-turn latch output
     self.angle_human_turn_active = False  # read by BluePilotLateral.step_lateral to force mode 0
-    # Post-override stall blip state (see module constants). angle_stall_blip_active is read by
-    # BluePilotLateral.step_lateral to force mode 0, exactly like angle_human_turn_active.
-    # seconds the stall condition has held
-    self.stall_blip_hold_s = 0.0      # accumulated deviation-clip-binding time toward a pulse
-    # pulse frames left (>0 = send inactive frames)
-    self.stall_blip_frames_left = 0   # remaining pulse frames; > 0 -> mode 0 on the wire
-    # seconds until another pulse is allowed
-    self.stall_blip_cooldown_s = 0.0  # re-arm delay after a pulse
-    # pulses so far in this stall
-    self.stall_blip_count = 0         # pulses fired this stall episode
-    self.angle_stall_blip_active = False  # pulse in progress (UI and controller read this)
-    # seconds the driver has been pressing
-    self.press_timer_s = 0.0          # continuous steeringPressed time, for the hand-off blip
 
   # pick the platform gain pair and read the user settings (every frame)
   def update_angle_params(self, params):
@@ -312,12 +268,6 @@ class LateralAngleExt:
       self.shared.human_turn_detector.reset()  # reset the driver's-turn latch
       self.angle_human_turn_active = False  # latch off
       self.lane_center_trim.reset()  # reset the lane-centering trim
-      self.stall_blip_hold_s = 0.0  # stall timer 0
-      self.stall_blip_frames_left = 0  # no pulse
-      self.stall_blip_cooldown_s = 0.0  # no cooldown
-      self.stall_blip_count = 0  # pulse count 0
-      self.angle_stall_blip_active = False  # pulse off
-      self.press_timer_s = 0.0  # press timer 0
       self.shared.precision_type = 1  # precise mode
       return LateralResult(  # return all zeros (curvature 0, path angle 0, ramp 0)
         apply_curvature=0.0,
@@ -352,15 +302,6 @@ class LateralAngleExt:
       # Keep exit detection current so resume doesn't compare against a stale pre-turn value.
       self._desired_curvature_last = float(actuators.curvature)  # keep the exit detector current
       self.lane_center_trim.reset()  # reset the trim
-      # A human turn ends any stall episode -- its own mode 0 does the PSCM reset job. That also
-      # covers the press so far: only press time accumulated AFTER the latch releases should earn
-      # a hand-off pulse.
-      self.stall_blip_hold_s = 0.0  # stall timer 0
-      self.stall_blip_frames_left = 0  # no pulse
-      self.stall_blip_cooldown_s = 0.0  # no cooldown
-      self.stall_blip_count = 0  # pulse count 0
-      self.angle_stall_blip_active = False  # pulse off
-      self.press_timer_s = 0.0  # press timer 0
       self.shared.precision_type = 1  # precise mode
       return LateralResult(  # return all zeros
         apply_curvature=0.0,
@@ -371,52 +312,6 @@ class LateralAngleExt:
         precision_type=1,
         lateralUncertainty=0.0,
       )
-
-    # Proactive hand-off blip: the falling edge of a sustained press earns an immediate mode-0
-    # pulse (see _PRESS_BLIP_MIN_S) -- resets the PSCM's press-induced attenuation right at
-    # hand-off, while the car is straight and the command small, instead of waiting for the
-    # reactive stall detector below to watch the car miss the next curve first.
-    if CS.out.steeringPressed:  # driver pressing the wheel...
-      self.press_timer_s += _STEER_DT  # ...count up the press time
-    else:  # driver let go:
-      # the press lasted 0.5 s+, no cooldown, no pulse running, and we're nearly straight...
-      if (self.press_timer_s >= _PRESS_BLIP_MIN_S and self.stall_blip_cooldown_s <= 0.0
-          and self.stall_blip_frames_left <= 0
-          and abs(self.shared.path_angle_last) < _BLIP_MAX_PATH_ANGLE):
-        self.stall_blip_frames_left = _STALL_BLIP_FRAMES  # ...start a 0.3 s pulse
-      self.press_timer_s = 0.0  # reset the press timer
-
-    # Stall-blip pulse in progress: hold lateral inactive (mode 0, all-zero signals -- the same
-    # wire pattern as the human-turn override, no ford.h involvement) for _STALL_BLIP_FRAMES so the
-    # PSCM drops its post-override attenuation, then release; path_angle ramps back in from zero
-    # through the soft ROC exactly like a human-turn release. Detection lives at the end of the
-    # normal flow below.
-    if self.stall_blip_frames_left > 0:  # ===== pulse in progress: send zeros this frame =====
-      self.stall_blip_frames_left -= 1  # one pulse frame used
-      self.angle_stall_blip_active = True  # pulse flag on
-      self.shared.path_angle_last = 0.0  # path angle memory 0
-      self.bp_path_angle_final = 0.0  # UI 0
-      self.bp_angle_rate_limited = False  # UI flag off
-      self.bp_curvature_rate_limited = False  # UI flag off
-      self.shared.bp_curvature_deviation_limited = False  # UI flag off
-      self.sim_curvature_last = 0.0  # simulation memory 0
-      # Truthful shadow during the blip (see the inactive-path comment).
-      self.bp_kappa_cmd = self.inputs.get_shadow_of_measurement(CS)  # report measured curvature to the panda
-      self._desired_curvature_last = float(actuators.curvature)  # keep the exit detector current
-      self.lane_center_trim.reset()  # reset the trim
-      self.shared.precision_type = 1  # precise mode
-      if self.stall_blip_frames_left <= 0:  # pulse just finished...
-        self.stall_blip_cooldown_s = _STALL_COOLDOWN_S  # ...start the 2 s cooldown
-      return LateralResult(  # return all zeros
-        apply_curvature=0.0,
-        curvature_rate=0.0,
-        path_offset=0.0,
-        path_angle=0.0,
-        ramp_type=0,
-        precision_type=1,
-        lateralUncertainty=0.0,
-      )
-    self.angle_stall_blip_active = False  # no pulse this frame
 
     self.shared.precision_type = 1  # ===== normal steering =====
     precision = 1  # precise mode
@@ -455,7 +350,7 @@ class LateralAngleExt:
         interp(curvature_lookup_time, MODEL_T_IDXS, curvatures)
       )
 
-    b = float(interp(v_ego, _PLAN_BLEND_SPEED_MS, [self.low_speed.plan_blend, self.path_angle_blend_ratio]))  # blend share (0.50)
+    b = float(interp(v_ego, _PLAN_BLEND_SPEED_MS, [self.low_speed.plan_blend, self.high_speed_plan_blend]))  # blend share
     b = float(clip(b, 0.0, 1.0))  # keep it between 0 and 1
 
     # Exit-biased blend: near the PSCM authority limit or while the planner is actively
@@ -635,32 +530,6 @@ class LateralAngleExt:
                                                   CS.out.steeringAngleDeg, CC.latActive, BP_ANGLE_LIMITS)
     self.bp_curvature_rate_limited = bool(abs(_equiv_curv_rl - kappa_cmd) > 1e-9)  # would it have been rate-limited? (UI flag)
     self.sim_curvature_last = float(_equiv_curv_rl)  # remember the simulated value
-
-    # Post-override stall detection (mechanism in the module constants' comment). Fires the mode-0
-    # blip when, hands-free, desired curvature has led measured by more than 2x the deviation
-    # clip's tolerance while the clip was actually binding for _STALL_HOLD_S accumulated seconds.
-    # devLim flickers mid-stall (~63% duty on the diagnosis route), so off frames hold the
-    # accumulator rather than resetting it; a closed gap or driver press ends the episode.
-    self.stall_blip_cooldown_s = max(0.0, self.stall_blip_cooldown_s - _STEER_DT)  # count down the cooldown
-    _stall_gap = desired_curvature - current_curvature  # how far desired leads measured
-    # stall: hands off, no lane change, above 9 m/s, desired leads measured by more than 2x the tolerance, and wants
-    # more
-    _stalled = (not CS.out.steeringPressed and not self.lane_change and v_ego > 9.0
-                and abs(_stall_gap) > _STALL_GAP_MIN
-                and abs(desired_curvature) > abs(current_curvature))
-    if _stalled:  # stalled:
-      if self.shared.bp_curvature_deviation_limited and self.stall_blip_cooldown_s <= 0.0:  # clamp is biting and no cooldown...
-        self.stall_blip_hold_s += _STEER_DT  # ...accumulate stall time
-      # stalled 0.5 s, fewer than 3 pulses so far, and nearly straight...
-      if (self.stall_blip_hold_s >= _STALL_HOLD_S and self.stall_blip_count < _STALL_MAX_BLIPS
-          and abs(self.shared.path_angle_last) < _BLIP_MAX_PATH_ANGLE):
-        self.stall_blip_frames_left = _STALL_BLIP_FRAMES  # ...start a pulse
-        self.stall_blip_hold_s = 0.0  # ...reset the stall timer
-        self.stall_blip_count += 1  # ...count it
-    else:  # not stalled:
-      self.stall_blip_hold_s = 0.0  # reset the stall timer
-      if CS.out.steeringPressed or abs(_stall_gap) < 0.5 * _STALL_GAP_MIN:  # gap closed or driver took over...
-        self.stall_blip_count = 0  # episode over: the car is tracking again or the driver took it
 
     ramp_type = 2  # ramp type 2 (fast)
 

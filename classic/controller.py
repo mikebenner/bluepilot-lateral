@@ -118,7 +118,7 @@ class InputTracker:
     """Measured curvature of the car right now (OP sign convention).
 
     The single measurement source for every BluePilot lateral consumer: the deviation
-    clip, the stall detector, and the shadow curvature published to ford.h's angle-mode
+    clip and the shadow curvature published to ford.h's angle-mode
     deviation check. The default source is the RCM yaw rate -- the same family stock
     ford.h derives its angle_meas from. The shadow value judged against that check must
     always come from the same measurement as the check's own reference, so route all
@@ -185,7 +185,7 @@ class InputTracker:
 
   def get_shadow_of_measurement(self, CS) -> float:
     """What angle mode publishes as shadow curvature while nothing is steered from it (inactive, driver override,
-    stall blip, pressed): the measured curvature, kept inside the panda's band so the value the panda has latched at
+    pressed): the measured curvature, kept inside the panda's band so the value the panda has latched at
     the next enabled frame is one it accepts. get_current_curvature itself with the yaw source.
 
     The same limit as the command: where the deviation window around the measurement and the panda's band do not
@@ -318,12 +318,10 @@ class ClassicLateral:
     # !steer_control_enabled branch for the zeroed frames. On release, angle mode's path_angle ramps back from 0
     # through its soft ROC and curvature mode's command through its post-reset ramp (lateral_curv_ext.py).
     # bp-dev's curvature mode sent zeroed signals with the mode still active instead (core/human_turn.py).
-    # The stall blip (lateral_angle_ext.py) rides the same mode-0 path: a short pulse that
-    # resets the PSCM's post-override attenuation when the deviation clip deadlocks hands-free.
     human_turn = self.angle.angle_human_turn_active if angle_mode else self.curv.human_turn  # is the driver's-turn latch on (from whichever mode ran)
     self.human_turn_paused = bool(CC.latActive and human_turn)  # flag for the UI: paused for the driver's turn
-    # actually steer only if openpilot wants to, no driver's turn, and no stall blip in angle mode
-    lat_active = CC.latActive and not human_turn and not (angle_mode and self.angle.angle_stall_blip_active)
+    # actually steer only if openpilot wants to, and no driver's turn
+    lat_active = CC.latActive and not human_turn
     if not lat_active:  # not steering this frame:
       # the inactive frame carries nothing: the panda requires every signal at zero (ramp and precision are free)
       # zero every signal (the panda requires it on an inactive frame)
@@ -359,7 +357,7 @@ class ClassicLateral:
       curvatureRateLimited=bool(angle_mode and self.angle.bp_curvature_rate_limited),  # curvature rate was limited (angle mode only)
       curvatureDeviationLimited=bool(self.shared.bp_curvature_deviation_limited),  # clipped near measured curvature
       humanTurnLateralPaused=self.human_turn_paused,  # paused for the driver's turn
-      stallBlipActive=bool(angle_mode and self.angle.angle_stall_blip_active),  # stall blip in progress (angle mode only)
+      stallBlipActive=False,  # the stall blip is gone (lateral_angle_ext.py); kept for the hosts' field
       primary_lateral_control=int(self.curv.primary_lateral_control),  # which mode: curvature or angle
     )
 

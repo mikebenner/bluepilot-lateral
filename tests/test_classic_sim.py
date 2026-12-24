@@ -169,37 +169,40 @@ class TestClassicBehindThePanda(unittest.TestCase):
           self.assertGreater(abs(trace[-1][0]), 0.25)
 
   def test_a_live_switch_to_curvature_mode_loses_no_steering(self):
-    """In a turn with a path angle over curvature mode's 0.25 rad, angle mode steers on; the panda refused every frame until
+    """In a turn angle mode steers on. With a path angle over curvature mode's 0.25 rad the panda refused every frame until
     curvature mode had wound it down, over a second of steering."""
     every_phase = range(100, 115)  # of the 20 Hz steering and the 33 Hz Lane_Assist_Data1 frames
     for car, curvature, steps in ((CAR.FORD_EXPEDITION_MK4, 0.013, every_phase), (CAR.FORD_EXPEDITION_MK4, -0.013, (100,)),
-                                  (CAR.FORD_EXPEDITION_MK4, 0.02, (100,)), (CAR.FORD_F_150_MK14, -0.02, (100,))):
+                                  (CAR.FORD_EXPEDITION_MK4, 0.02, (100,)), (CAR.FORD_F_150_MK14, -0.02, (100,)),
+                                  (CAR.FORD_EXPEDITION_MK4, 0.008, (100,)), (CAR.FORD_F_150_MK14, 0.008, (100,))):
       for switch_at in steps:
         with self.subTest(car=str(car), curvature=curvature, switch_at=switch_at):
           refused, trace = self._angle_mode_turn(car, 12., curvature, switch_at, steps=150)
           self.assertEqual(refused, [])
           self.assertTrue(trace[-1][1])
 
-  def test_the_switch_happens_once_the_path_angle_fits(self):
-    sim = _sim(CAR.FORD_EXPEDITION_MK4, None, params=dict(FIRMWARE_OFF), published=dict(ANGLE), path_angle=None)
-    try:
-      last = 0.
-      for i in range(900):
-        k = float(interp(i, [200, 500], [0.018, 0.]))  # the turn ends
-        sim.path_curvature = k
-        if i == 100:
-          sim.published["FordPrefLateralControl"] = 0
-        before = sim.CI.CC.bp.classic.angle_mode
-        sim.run(12., k, k, lat_active=i >= 10)
-        if before and not sim.CI.CC.bp.classic.angle_mode:
-          self.assertGreater(i, 200)
-          self.assertLessEqual(abs(last), 0.25)
-          self.assertGreater(abs(last), 0.15)
-        last = sim.CI.CC.bp.status().pathAngle
-      self.assertFalse(sim.CI.CC.bp.classic.angle_mode)
-      self.assertEqual([f.step for f in sim.frames if not f.accepted], [])
-    finally:
-      sim.close()
+  def test_the_switch_never_steers_twice(self):
+    """The switch comes as the turn ends, so curvature mode's request never adds to a path angle that still carries the turn."""
+    for car in (CAR.FORD_EXPEDITION_MK4, CAR.FORD_F_150_MK14):
+      for peak in (0.018, -0.018, 0.008):  # over and under curvature mode's 0.25 rad
+        with self.subTest(car=str(car), peak=peak):
+          sim = _sim(car, None, params=dict(FIRMWARE_OFF), published=dict(ANGLE), path_angle=None)
+          try:
+            switched_at = None
+            for i in range(900):
+              k = float(interp(i, [200, 500], [peak, 0.]))  # the turn ends
+              sim.path_curvature = k
+              if i == 100:
+                sim.published["FordPrefLateralControl"] = 0
+              sim.run(12., k, k, lat_active=i >= 10)
+              if not sim.CI.CC.bp.classic.angle_mode:
+                switched_at = switched_at or i
+                self.assertLess(abs(sim.CI.CC.bp.status().pathAngle), 0.035)
+            self.assertIsNotNone(switched_at)
+            self.assertGreater(switched_at, 350)
+            self.assertEqual([f.step for f in sim.frames if not f.accepted], [])
+          finally:
+            sim.close()
 
   def test_the_switch_does_not_wait_when_not_steering(self):
     sim = _sim(CAR.FORD_EXPEDITION_MK4, None, params=dict(FIRMWARE_OFF), published=dict(ANGLE), path_angle=None)

@@ -199,9 +199,10 @@ ANGLE_GAIN_EXPEDITION_CARS = frozenset({
   "FORD_EXPEDITION_MK4",
 })
 
-# The panda's path angle range in curvature mode, rad (safety/classic/ford_declarations.h FORD_BPC_PATH_ANGLE_MAX); angle
-# mode's is the signal's whole range. A live switch out of angle mode waits until the path angle is inside this.
-CURVATURE_MODE_PATH_ANGLE_MAX = 0.25
+# A live switch out of angle mode waits until the path angle is this small, rad: a nearly straight road. Curvature mode ramps
+# its curvature up in a third of a second and winds the path angle down over seconds, and the module steers on the sum:
+# switched in a turn, the car would be asked for up to twice the curvature.
+SWITCH_PATH_ANGLE_MAX = 0.03
 
 # ---- angle mode at low speed, per platform ----
 # Angle mode sizes the path angle as curvature x speed x gain. That is right where the steering module's answer to a path

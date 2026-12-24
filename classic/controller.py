@@ -44,7 +44,7 @@ from .lateral_curv_ext import LateralCurvExt, PrimaryLateralControl  # curvature
 from ..params.param_store import ParamStore  # the settings as published by the host
 from ..core.values_ext import FordSafetyFlagsSP  # the startup safety bits
 from .values import (  # per-platform pinion geometry, the panda's pinion band and curvature mode's path angle range
-  CURVATURE_MODE_PATH_ANGLE_MAX,
+  SWITCH_PATH_ANGLE_MAX,
   FORD_PINION_FITTED_GEOMETRY, FORD_PINION_WHEELBASE, PANDA_BAND_MIN_SPEED, PINION_SHADOW_BAND, PINION_SHADOW_BAND_MARGIN,
 )
 from .human_turn import HumanTurnDetector  # classic's copy of the driver's-turn latch
@@ -274,14 +274,14 @@ class ClassicLateral:
     self.panda_lateral_allowed = bool(inputs.pandaLateralAllowed)  # does the panda allow steering right now?
     was_angle_mode = self.angle_mode
     self.curv.update_lateral_params(params)  # read curvature-mode settings
-    # Curvature mode takes over the path angle and winds it down slowly, and the panda refuses every curvature-mode frame
-    # with more than its range. Switched in a turn, that was over a second without steering: angle mode keeps steering
-    # until its path angle is inside the range (0 while not steering, so the switch then happens at once)
-    if was_angle_mode and not self.angle_mode and abs(self.shared.path_angle_last) > CURVATURE_MODE_PATH_ANGLE_MAX:
+    # Switched out of angle mode in a turn, curvature mode's request would come on top of the path angle still being wound
+    # down (values.py SWITCH_PATH_ANGLE_MAX), and with more than 0.25 rad the panda would refuse every frame. Angle mode
+    # steers on until the road is nearly straight (the path angle is 0 while not steering: the switch then is at once)
+    if was_angle_mode and not self.angle_mode and abs(self.shared.path_angle_last) > SWITCH_PATH_ANGLE_MAX:
       self.curv.primary_lateral_control = PrimaryLateralControl.angle
     self.angle.update_angle_params(params)  # read angle-mode settings
 
-  # True while angle mode steers: the user selected it, or left it with a path angle curvature mode can't take over yet
+  # True while angle mode steers: the user selected it, or left it in a turn that isn't over yet
   @property
   def angle_mode(self) -> bool:
     return self.curv.primary_lateral_control == PrimaryLateralControl.angle

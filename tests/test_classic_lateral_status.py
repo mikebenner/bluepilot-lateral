@@ -34,7 +34,6 @@ class TestLateralStatus(unittest.TestCase):
     self.bp.angle.bp_angle_rate_limited = True
     self.bp.angle.bp_curvature_rate_limited = True
     self.bp.angle.angle_human_turn_active = True
-    self.bp.angle.angle_stall_blip_active = True
     self.bp.shared.bp_curvature_deviation_limited = True
     self.bp.human_turn_paused = True
 
@@ -42,7 +41,7 @@ class TestLateralStatus(unittest.TestCase):
     self.assertEqual([f.name for f in fields(ClassicStatus)], STATUS_NAMES)
 
   def test_angle_values_read_false_outside_angle_mode(self):
-    # as BP7 sets them: only angle mode runs the path_angle clip, the rate sim and the blip. The driver's-turn pause
+    # as BP7 sets them: only angle mode runs the path_angle clip and the rate sim. The driver's-turn pause
     # (the inactive frame) is in both modes here
     self.bp.curv.primary_lateral_control = PrimaryLateralControl.curvature
     s = self.bp.status()
@@ -55,7 +54,7 @@ class TestLateralStatus(unittest.TestCase):
     self.bp.curv.primary_lateral_control = PrimaryLateralControl.angle
     s = self.bp.status()
     self.assertEqual((s.angleRateLimited, s.curvatureRateLimited, s.humanTurnLateralPaused, s.stallBlipActive),
-                     (True, True, True, True))
+                     (True, True, True, False))
     self.assertEqual(s.primary_lateral_control, 1)
     self.assertIs(type(s.primary_lateral_control), int)
 
@@ -64,7 +63,6 @@ class TestLateralStatus(unittest.TestCase):
     sources = {"angleRateLimited": (self.bp.angle, "bp_angle_rate_limited"),
                "curvatureRateLimited": (self.bp.angle, "bp_curvature_rate_limited"),
                "humanTurnLateralPaused": (self.bp, "human_turn_paused"),
-               "stallBlipActive": (self.bp.angle, "angle_stall_blip_active"),
                "curvatureDeviationLimited": (self.bp.shared, "bp_curvature_deviation_limited")}
     self.bp.curv.primary_lateral_control = PrimaryLateralControl.angle
     for field, (obj, attr) in sources.items():
@@ -75,7 +73,7 @@ class TestLateralStatus(unittest.TestCase):
       self.assertEqual([f for f in sources if getattr(s, f)], [field], field)
 
   def test_uncertainty_from_whichever_strategy_ran(self):
-    self.bp.angle.angle_human_turn_active = self.bp.angle.angle_stall_blip_active = False
+    self.bp.angle.angle_human_turn_active = False
     self.bp.angle.update_angle_strategy = lambda *a: _result(0.25)
     self.bp.curv.update = lambda *a: _result(0.5)
     cc = SimpleNamespace(latActive=True)

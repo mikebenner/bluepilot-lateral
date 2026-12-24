@@ -295,7 +295,7 @@ def strategy(pinion: bool = True, measured_units: float | None = MEASURED, platf
   CP = CarInterface.get_non_essential_params(platform)
   bp = ClassicLateral(CP, safety_param(platform, pinion), CANPacker("ford_lincoln_base_pt"), fordcan.CanBus(CP))
   bp.angle.update_angle_params(None)
-  bp.angle.path_angle_blend_ratio = 0.0  # no model plan in these tests: the command is the request
+  bp.angle.high_speed_plan_blend = 0.0  # no model plan in these tests: the command is the request
   if measured_units is not None:
     measure_at(bp.angle.inputs, measured_units, speed, angle_deg)
   return bp.angle
@@ -396,7 +396,7 @@ class TestPandaBandInTheStrategy(unittest.TestCase):
 
   def test_guard_alone_does_not_set_the_deviation_flag(self):
     """A request inside the deviation window but outside the panda's band: the guard moves it, and the deviation flag,
-    which the stall detector reads, stays clear."""
+    which the UI shows, stays clear."""
     a = strategy()
     request = self.measured - 0.0017   # 860 units: inside 675..875, outside the band's 844
     kappa, _ = ticks(a, request, self.SPEED, self.ANGLE, frames=5)[-1]
@@ -430,10 +430,10 @@ class TestPandaBandInTheStrategy(unittest.TestCase):
 
 
 class TestShadowOfMeasurementOnEachPath(unittest.TestCase):
-  """Every path that publishes the measurement as shadow curvature (inactive, human turn, stall blip, pressed) goes
+  """Every path that publishes the measurement as shadow curvature (inactive, human turn, pressed) goes
   through get_shadow_of_measurement: with the fitted row and the two measurements 165 units apart it publishes the
   band's edge, not the measurement; 275 apart (no overlap) the measurement as it is. With the yaw source, or on a
-  platform without a fitted row, it is the plain measurement. These fail if any of the four call sites in
+  platform without a fitted row, it is the plain measurement. These fail if any of the three call sites in
   lateral_angle_ext.py goes back to get_current_curvature."""
   SPEED = 13.0
   F150 = "FORD_F_150_MK14"
@@ -447,8 +447,7 @@ class TestShadowOfMeasurementOnEachPath(unittest.TestCase):
       a.update_angle_strategy(SimpleNamespace(latActive=lat_active), CS, SimpleNamespace(curvature=0.0))
     return CS
 
-  # Each drives the strategy onto its path and returns that frame's CS. The stall blip and the press run at 5 deg of
-  # wheel: a hand-off blip fires only with the path angle under 0.1 rad.
+  # Each drives the strategy onto its path and returns that frame's CS.
   def _inactive(self, a, yaw):
     return self._run(a, 1, 60.0, yaw, lat_active=False)
 
@@ -457,19 +456,12 @@ class TestShadowOfMeasurementOnEachPath(unittest.TestCase):
     self.assertTrue(a.angle_human_turn_active)
     return CS
 
-  def _stall_blip(self, a, yaw):
-    self._run(a, 12, 5.0, yaw, pressed=True)          # 0.6 s of press, then the release earns the hand-off blip
-    CS = self._run(a, 1, 5.0, yaw)
-    self.assertTrue(a.angle_stall_blip_active)
-    return CS
-
   def _pressed(self, a, yaw):
     CS = self._run(a, 3, 5.0, yaw, pressed=True)
     self.assertFalse(a.angle_human_turn_active)
-    self.assertFalse(a.angle_stall_blip_active)
     return CS
 
-  PATHS = (("inactive", "_inactive", 60.0), ("human turn", "_human_turn", 60.0), ("stall blip", "_stall_blip", 5.0),
+  PATHS = (("inactive", "_inactive", 60.0), ("human turn", "_human_turn", 60.0),
            ("pressed", "_pressed", 5.0))
 
   @staticmethod

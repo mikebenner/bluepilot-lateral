@@ -295,7 +295,7 @@ def strategy(pinion: bool = True, measured_units: float | None = MEASURED, platf
   CP = CarInterface.get_non_essential_params(platform)
   bp = ClassicLateral(CP, safety_param(platform, pinion), CANPacker("ford_lincoln_base_pt"), fordcan.CanBus(CP))
   bp.angle.update_angle_params(None)
-  bp.angle.path_angle_blend_ratio = 0.0  # no model plan in these tests: the command is the request
+  bp.angle.high_speed_plan_blend = 0.0  # no model plan in these tests: the command is the request
   if measured_units is not None:
     measure_at(bp.angle.inputs, measured_units, speed, angle_deg)
   return bp.angle
